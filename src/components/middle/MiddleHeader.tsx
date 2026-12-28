@@ -38,7 +38,10 @@ import { IS_TAURI } from '../../util/browser/globalEnvironment';
 import { IS_MAC_OS } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import {
+  clearTranslationCache,
   CUSTOM_AUTO_TRANSLATE_EVENT,
+  CUSTOM_TRANSLATION_CACHE_EVENT,
+  getTranslationCacheCount,
   isCustomAutoTranslateEnabled as getIsCustomAutoTranslateEnabled,
   setCustomAutoTranslateEnabled,
 } from '../../util/customTranslate';
@@ -143,6 +146,7 @@ const MiddleHeader = ({
   }));
   const isCustomAutoTranslateEnabled = autoTranslateState.chatId === chatId
     ? autoTranslateState.isEnabled : getIsCustomAutoTranslateEnabled(chatId);
+  const [translationCacheCount, setTranslationCacheCount] = useState(getTranslationCacheCount);
 
   const isBackButtonActiveRef = useRef(true);
   const { isTablet } = useAppLayout();
@@ -169,10 +173,23 @@ const MiddleHeader = ({
     return () => window.removeEventListener(CUSTOM_AUTO_TRANSLATE_EVENT, syncAutoTranslateState);
   }, [chatId]);
 
+  useEffect(() => {
+    const syncTranslationCacheCount = () => {
+      setTranslationCacheCount(getTranslationCacheCount());
+    };
+
+    window.addEventListener(CUSTOM_TRANSLATION_CACHE_EVENT, syncTranslationCacheCount);
+    return () => window.removeEventListener(CUSTOM_TRANSLATION_CACHE_EVENT, syncTranslationCacheCount);
+  }, []);
+
   const handleToggleAutoTranslate = useLastCallback(() => {
     const isEnabled = !isCustomAutoTranslateEnabled;
     setCustomAutoTranslateEnabled(chatId, isEnabled);
     setAutoTranslateState({ chatId, isEnabled });
+  });
+
+  const handleClearTranslationCache = useLastCallback(() => {
+    clearTranslationCache();
   });
 
   const handleOpenSearch = useLastCallback(() => {
@@ -437,6 +454,21 @@ const MiddleHeader = ({
             onClick={handleToggleAutoTranslate}
           >
             {lang(isCustomAutoTranslateEnabled ? 'CustomAutoTranslateOn' : 'CustomAutoTranslateOff')}
+          </Button>
+        )}
+        {messageListType === 'thread' && threadId === MAIN_THREAD_ID && !isSelectModeActive && (
+          <Button
+            size="tiny"
+            color="gray"
+            isText
+            isNestedControl
+            shouldStopPropagation
+            noForcedUpperCase
+            ariaLabel={lang('CustomTranslationClearCache')}
+            disabled={!translationCacheCount}
+            onClick={handleClearTranslationCache}
+          >
+            {`${lang('CustomTranslationCacheCount')} ${translationCacheCount}`}
           </Button>
         )}
         <HeaderActions

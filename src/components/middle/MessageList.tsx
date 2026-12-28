@@ -74,6 +74,7 @@ import { IS_FIREFOX } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import {
   CUSTOM_AUTO_TRANSLATE_EVENT,
+  getAutoTranslateRecentMessageLimit,
   hasCyrillic,
   isCustomAutoTranslateEnabled as getIsCustomAutoTranslateEnabled,
   isTranslationCached,
@@ -223,7 +224,6 @@ const MESSAGE_REACTIONS_POLLING_INTERVAL = 20 * 1000;
 const MESSAGE_COMMENTS_POLLING_INTERVAL = 20 * 1000;
 const MESSAGE_FACT_CHECK_UPDATE_INTERVAL = 5 * 1000;
 const MESSAGE_STORY_POLLING_INTERVAL = 5 * 60 * 1000;
-const MAX_INITIAL_AUTO_TRANSLATIONS = 3;
 
 const BOTTOM_THRESHOLD = 50;
 const BOTTOM_SNAP_THRESHOLD = 7;
@@ -405,6 +405,7 @@ const MessageList = ({
     && threadId !== currentUserId;
 
   const areMessagesLoaded = Boolean(messageIds);
+  const autoTranslateRecentMessageLimit = getAutoTranslateRecentMessageLimit();
   const autoTranslateMessageIds = useMemo(() => {
     if (
       !isCustomAutoTranslateEnabled || !isActive || type !== 'thread' || threadId !== MAIN_THREAD_ID
@@ -422,12 +423,12 @@ const MessageList = ({
         && typeof candidate.text === 'string' && hasCyrillic(candidate.text)
       ))
       .sort((a, b) => b.message.date - a.message.date)
-      .slice(0, MAX_INITIAL_AUTO_TRANSLATIONS)
+      .slice(0, autoTranslateRecentMessageLimit)
       .filter(({ text }) => !isTranslationCached(text, 'EN'))
       .map(({ message }) => message.id);
   }, [
     isCustomAutoTranslateEnabled, isActive, type, threadId, isSelectModeActive, isQuickPreview,
-    messageIds, messagesById,
+    messageIds, messagesById, autoTranslateRecentMessageLimit,
   ]);
 
   const latestRenderData = useMemo(() => {

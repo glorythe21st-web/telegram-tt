@@ -2576,6 +2576,8 @@ export interface LangPair {
   'CustomTranslationHide': undefined;
   'CustomTranslationLoading': undefined;
   'CustomTranslationFailed': undefined;
+  'CustomTranslationCacheCount': undefined;
+  'CustomTranslationClearCache': undefined;
   'AiMessageEditorStyle': undefined;
   'AiMessageEditorFix': undefined;
   'AiMessageEditorDailyLimitReachedPremium': undefined;

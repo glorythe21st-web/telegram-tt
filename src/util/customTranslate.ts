@@ -4,8 +4,13 @@ type TranslationProvider = 'deepl' | 'gemini' | 'cache';
 type TranslationResult = { text: string; provider: TranslationProvider };
 
 const AUTO_TRANSLATE_CHATS_STORAGE_KEY = 'custom_auto_translate_chats';
+const AUTO_TRANSLATE_LIMIT_STORAGE_KEY = 'custom_auto_translate_limit';
 export const CUSTOM_AUTO_TRANSLATE_EVENT = 'custom-auto-translate-change';
+export const CUSTOM_TRANSLATION_CACHE_EVENT = 'custom-translation-cache-change';
 const AUTO_TRANSLATION_REQUEST_GAP = 400;
+const DEFAULT_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT = 3;
+const MIN_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT = 1;
+const MAX_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT = 10;
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const translationCache = new Map<string, string>();
 const pendingTranslations = new Map<string, Promise<TranslationResult>>();
@@ -13,12 +18,90 @@ const queuedAutoTranslations = new Map<string, Promise<TranslationResult | undef
 let autoTranslationQueue: Promise<void> = Promise.resolve();
 let lastAutoTranslationRequestAt: number | undefined;
 
+declare global {
+  interface Window {
+    customTranslateCache?: {
+      count: () => number;
+      clear: () => void;
+    };
+  }
+}
+
 export function hasCyrillic(text: string): boolean {
   return /[а-яё]/i.test(text);
 }
 
+export function getAutoTranslateRecentMessageLimit(): number {
+  try {
+    const storedLimit = localStorage.getItem(AUTO_TRANSLATE_LIMIT_STORAGE_KEY);
+    if (!storedLimit) {
+      return DEFAULT_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT;
+    }
+
+    const parsedLimit = Number(storedLimit);
+    if (!Number.isInteger(parsedLimit)) {
+      return DEFAULT_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT;
+    }
+
+    return Math.max(
+      MIN_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT,
+      Math.min(MAX_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT, parsedLimit),
+    );
+  } catch {
+    return DEFAULT_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT;
+  }
+}
+
+export function setAutoTranslateRecentMessageLimit(limit: number): void {
+  if (!Number.isFinite(limit)) {
+    throw new RangeError('Auto-translate limit must be a finite number.');
+  }
+
+  const normalizedLimit = Math.max(
+    MIN_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT,
+    Math.min(MAX_AUTO_TRANSLATE_RECENT_MESSAGE_LIMIT, Math.floor(limit)),
+  );
+  localStorage.setItem(AUTO_TRANSLATE_LIMIT_STORAGE_KEY, String(normalizedLimit));
+}
+
 export function isTranslationCached(text: string, targetLang = 'EN', sourceLang?: string): boolean {
   return getCachedTranslation(getTranslationCacheKey(text, targetLang, sourceLang)) !== undefined;
+}
+
+export function getTranslationCacheCount(): number {
+  const cacheKeys = new Set(translationCache.keys());
+
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const cacheKey = localStorage.key(index);
+      if (cacheKey && isTranslationCacheKey(cacheKey)) {
+        cacheKeys.add(cacheKey);
+      }
+    }
+  } catch {
+    return cacheKeys.size;
+  }
+
+  return cacheKeys.size;
+}
+
+export function clearTranslationCache(): void {
+  try {
+    const cacheKeys = new Set(translationCache.keys());
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const cacheKey = localStorage.key(index);
+      if (cacheKey && isTranslationCacheKey(cacheKey)) {
+        cacheKeys.add(cacheKey);
+      }
+    }
+
+    cacheKeys.forEach((cacheKey) => localStorage.removeItem(cacheKey));
+  } finally {
+    translationCache.clear();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(CUSTOM_TRANSLATION_CACHE_EVENT));
+    }
+  }
 }
 
 export function isCustomAutoTranslateEnabled(chatId: string): boolean {
@@ -99,6 +182,13 @@ export function queueAutoTranslation(
 
 function getTranslationCacheKey(text: string, targetLang: string, sourceLang?: string) {
   return `${targetLang}:${sourceLang || 'auto'}:${text}`;
+}
+
+function isTranslationCacheKey(key: string): boolean {
+  const [targetLang, sourceLang] = key.split(':', 3);
+  const isLanguageCode = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i;
+
+  return isLanguageCode.test(targetLang) && (sourceLang === 'auto' || isLanguageCode.test(sourceLang));
 }
 
 function getCustomAutoTranslateChatIds(): string[] {
@@ -312,4 +402,15 @@ function cacheTranslation(cacheKey: string, translatedText: string) {
   } catch {
     // The in-memory cache remains available when persistent browser storage is disabled.
   }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(CUSTOM_TRANSLATION_CACHE_EVENT));
+  }
+}
+
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  window.customTranslateCache = {
+    count: getTranslationCacheCount,
+    clear: clearTranslationCache,
+  };
 }
