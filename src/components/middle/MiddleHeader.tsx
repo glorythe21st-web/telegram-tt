@@ -1,5 +1,5 @@
 import {
-  memo, useRef,
+  memo, useEffect, useRef, useState,
 } from '../../lib/teact/teact';
 import { getActions, withGlobal } from '../../global';
 
@@ -37,6 +37,11 @@ import {
 import { IS_TAURI } from '../../util/browser/globalEnvironment';
 import { IS_MAC_OS } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
+import {
+  CUSTOM_AUTO_TRANSLATE_EVENT,
+  isCustomAutoTranslateEnabled as getIsCustomAutoTranslateEnabled,
+  setCustomAutoTranslateEnabled,
+} from '../../util/customTranslate';
 import { isUserId } from '../../util/entities/ids';
 import { Bundles } from '../../util/moduleLoader';
 
@@ -132,6 +137,12 @@ const MiddleHeader = ({
   } = getActions();
 
   const lang = useLang();
+  const [autoTranslateState, setAutoTranslateState] = useState(() => ({
+    chatId,
+    isEnabled: getIsCustomAutoTranslateEnabled(chatId),
+  }));
+  const isCustomAutoTranslateEnabled = autoTranslateState.chatId === chatId
+    ? autoTranslateState.isEnabled : getIsCustomAutoTranslateEnabled(chatId);
 
   const isBackButtonActiveRef = useRef(true);
   const { isTablet } = useAppLayout();
@@ -145,6 +156,24 @@ const MiddleHeader = ({
   const shouldShowCloseButton = isTablet && isLeftColumnShown;
 
   const componentRef = useRef<HTMLDivElement>();
+
+  useEffect(() => {
+    const syncAutoTranslateState = () => {
+      setAutoTranslateState({
+        chatId,
+        isEnabled: getIsCustomAutoTranslateEnabled(chatId),
+      });
+    };
+
+    window.addEventListener(CUSTOM_AUTO_TRANSLATE_EVENT, syncAutoTranslateState);
+    return () => window.removeEventListener(CUSTOM_AUTO_TRANSLATE_EVENT, syncAutoTranslateState);
+  }, [chatId]);
+
+  const handleToggleAutoTranslate = useLastCallback(() => {
+    const isEnabled = !isCustomAutoTranslateEnabled;
+    setCustomAutoTranslateEnabled(chatId, isEnabled);
+    setAutoTranslateState({ chatId, isEnabled });
+  });
 
   const handleOpenSearch = useLastCallback(() => {
     updateMiddleSearch({ chatId, threadId, update: {} });
@@ -397,6 +426,19 @@ const MiddleHeader = ({
         {renderInfo()}
       </Transition>
       <div className="header-tools">
+        {messageListType === 'thread' && threadId === MAIN_THREAD_ID && !isSelectModeActive && (
+          <Button
+            size="tiny"
+            color={isCustomAutoTranslateEnabled ? 'primary' : 'gray'}
+            isText
+            isNestedControl
+            shouldStopPropagation
+            noForcedUpperCase
+            onClick={handleToggleAutoTranslate}
+          >
+            {lang(isCustomAutoTranslateEnabled ? 'CustomAutoTranslateOn' : 'CustomAutoTranslateOff')}
+          </Button>
+        )}
         <HeaderActions
           chatId={chatId}
           threadId={threadId}

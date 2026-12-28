@@ -1,0 +1,48 @@
+.root {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.25rem;
+  color: var(--message-secondary);
+  font-size: 0.75rem;
+}
+
+.toggle {
+  min-height: 0;
+  padding: 0;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.spinner {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.error {
+  color: var(--message-links);
+}
+
+.translation {
+  flex-basis: 100%;
+}
+
+.translationHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.provider {
+  opacity: 0.75;
+}
+
+.translationText {
+  color: var(--message-text);
+  white-space: pre-wrap;
+}

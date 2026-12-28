@@ -72,6 +72,12 @@ import {
 import animateScroll, { isAnimatingScroll, restartCurrentScrollAnimation } from '../../util/animateScroll';
 import { IS_FIREFOX } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
+import {
+  CUSTOM_AUTO_TRANSLATE_EVENT,
+  hasCyrillic,
+  isCustomAutoTranslateEnabled as getIsCustomAutoTranslateEnabled,
+  isTranslationCached,
+} from '../../util/customTranslate';
 import { isUserId } from '../../util/entities/ids';
 import { areSortedArraysEqual, buildCollectionByKey } from '../../util/iteratees';
 import { isLocalMessageId } from '../../util/keys/messageKey';
@@ -217,6 +223,7 @@ const MESSAGE_REACTIONS_POLLING_INTERVAL = 20 * 1000;
 const MESSAGE_COMMENTS_POLLING_INTERVAL = 20 * 1000;
 const MESSAGE_FACT_CHECK_UPDATE_INTERVAL = 5 * 1000;
 const MESSAGE_STORY_POLLING_INTERVAL = 5 * 60 * 1000;
+const MAX_INITIAL_AUTO_TRANSLATIONS = 3;
 
 const BOTTOM_THRESHOLD = 50;
 const BOTTOM_SNAP_THRESHOLD = 7;
@@ -373,6 +380,24 @@ const MessageList = ({
   const scrollTopBeforeUpdateRef = useRef<number>();
   const wasAtBottomBeforeUpdateRef = useRef(false);
   const [releasedLiveTailStartOriginalId, setReleasedLiveTailStartOriginalId] = useState<number>();
+  const [autoTranslateState, setAutoTranslateState] = useState(() => ({
+    chatId,
+    isEnabled: getIsCustomAutoTranslateEnabled(chatId),
+  }));
+  const isCustomAutoTranslateEnabled = autoTranslateState.chatId === chatId
+    ? autoTranslateState.isEnabled : getIsCustomAutoTranslateEnabled(chatId);
+
+  useEffect(() => {
+    const syncAutoTranslateState = () => {
+      setAutoTranslateState({
+        chatId,
+        isEnabled: getIsCustomAutoTranslateEnabled(chatId),
+      });
+    };
+
+    window.addEventListener(CUSTOM_AUTO_TRANSLATE_EVENT, syncAutoTranslateState);
+    return () => window.removeEventListener(CUSTOM_AUTO_TRANSLATE_EVENT, syncAutoTranslateState);
+  }, [chatId]);
 
   const isSavedDialog = getIsSavedDialog(chatId, threadId, currentUserId);
   const hasOpenChatButton = isSavedDialog
@@ -380,6 +405,30 @@ const MessageList = ({
     && threadId !== currentUserId;
 
   const areMessagesLoaded = Boolean(messageIds);
+  const autoTranslateMessageIds = useMemo(() => {
+    if (
+      !isCustomAutoTranslateEnabled || !isActive || type !== 'thread' || threadId !== MAIN_THREAD_ID
+      || isSelectModeActive || isQuickPreview || !messageIds || !messagesById
+    ) {
+      return undefined;
+    }
+
+    return messageIds
+      .map((id) => messagesById[id])
+      .filter((message): message is ApiMessage => Boolean(message))
+      .map((message) => ({ message, text: message.content.text?.text }))
+      .filter((candidate): candidate is { message: ApiMessage; text: string } => (
+        !candidate.message.isOutgoing && !candidate.message.isEphemeral
+        && typeof candidate.text === 'string' && hasCyrillic(candidate.text)
+      ))
+      .sort((a, b) => b.message.date - a.message.date)
+      .slice(0, MAX_INITIAL_AUTO_TRANSLATIONS)
+      .filter(({ text }) => !isTranslationCached(text, 'EN'))
+      .map(({ message }) => message.id);
+  }, [
+    isCustomAutoTranslateEnabled, isActive, type, threadId, isSelectModeActive, isQuickPreview,
+    messageIds, messagesById,
+  ]);
 
   const latestRenderData = useMemo(() => {
     if (type !== 'thread' || !messageIds || !messagesById) {
@@ -1506,6 +1555,7 @@ const MessageList = ({
         isChatMonoforum={isChatMonoforum}
         isSavedDialog={isSavedDialog}
         messageIds={renderMessageIds || [lastMessage!.id]}
+        autoTranslateMessageIds={autoTranslateMessageIds}
         historyMessageIds={messageIds || [lastMessage!.id]}
         messageGroups={messageGroups || groupMessages([lastMessage!])}
         getContainerHeight={getContainerHeight}

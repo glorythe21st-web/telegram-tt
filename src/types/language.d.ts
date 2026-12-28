@@ -2570,6 +2570,12 @@ export interface LangPair {
   'AiEditorGeneratePlaceholder': undefined;
   'AiEditorGenerate': undefined;
   'AiMessageEditorTranslate': undefined;
+  'CustomAutoTranslateOn': undefined;
+  'CustomAutoTranslateOff': undefined;
+  'CustomTranslationTranslate': undefined;
+  'CustomTranslationHide': undefined;
+  'CustomTranslationLoading': undefined;
+  'CustomTranslationFailed': undefined;
   'AiMessageEditorStyle': undefined;
   'AiMessageEditorFix': undefined;
   'AiMessageEditorDailyLimitReachedPremium': undefined;

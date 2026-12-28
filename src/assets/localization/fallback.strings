@@ -3530,6 +3530,12 @@
 "AiEditorGeneratePlaceholder" = "Generate text, formulas, or tables…";
 "AiEditorGenerate" = "Generate";
 "AiMessageEditorTranslate" = "Translate";
+"CustomAutoTranslateOn" = "Auto-Translate RU: On";
+"CustomAutoTranslateOff" = "Auto-Translate RU: Off";
+"CustomTranslationTranslate" = "Translate (Custom)";
+"CustomTranslationHide" = "Hide translation";
+"CustomTranslationLoading" = "Translating…";
+"CustomTranslationFailed" = "Translation failed.";
 "AiMessageEditorStyle" = "Style";
 "AiMessageEditorFix" = "Fix";
 "AiMessageEditorDailyLimitReached" = "Daily limit reached. To increase limits, get {link}.";

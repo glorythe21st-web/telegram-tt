@@ -222,6 +222,18 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
       strictPort: true,
       headers: responseHeaders,
       https: getHttpsConfig(httpsCertPath, httpsKeyPath),
+      proxy: {
+        '/deepl-free': {
+          target: 'https://api-free.deepl.com',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/deepl-free/, ''),
+        },
+        '/deepl-pro': {
+          target: 'https://api.deepl.com',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/deepl-pro/, ''),
+        },
+      },
       warmup: {
         clientFiles: DEV_BUNDLE_WARMUP_CLIENT_FILES,
       },

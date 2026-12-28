@@ -59,6 +59,7 @@ interface OwnProps {
   chatId: string;
   threadId: ThreadId;
   messageIds: number[];
+  autoTranslateMessageIds?: number[];
   historyMessageIds: number[];
   messageGroups: MessageDateGroup[];
   getContainerHeight: Signal<number | undefined>;
@@ -143,6 +144,7 @@ const MessageListContent = ({
   chatId,
   threadId,
   messageIds,
+  autoTranslateMessageIds,
   historyMessageIds,
   messageGroups,
   getContainerHeight,
@@ -448,6 +450,7 @@ const MessageListContent = ({
             <Message
               key={key}
               message={message}
+              shouldAutoTranslateCustom={autoTranslateMessageIds?.includes(message.id)}
               containerRef={containerRef}
               observeIntersectionForBottom={observeIntersectionForReading}
               observeIntersectionForLoading={observeIntersectionForLoading}

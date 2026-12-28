@@ -266,6 +266,7 @@ type OwnProps = {
   getIsMessageListReady?: Signal<boolean>;
   containerRef?: ElementRef<HTMLDivElement>;
   isMessageListActive?: boolean;
+  shouldAutoTranslateCustom?: boolean;
   observeIntersectionForBottom?: ObserveFn;
   observeIntersectionForLoading?: ObserveFn;
   observeIntersectionForPlaying?: ObserveFn;
@@ -520,6 +521,7 @@ const Message = ({
   observeIntersectionForLoading,
   observeIntersectionForPlaying,
   isMessageListActive,
+  shouldAutoTranslateCustom,
   isQuickPreview,
   onMessageUnmount,
 }: OwnProps & StateProps) => {
@@ -1226,6 +1228,7 @@ const Message = ({
       <MessageText
         messageOrStory={textMessage}
         forcedText={forcedText}
+        shouldAutoTranslateCustom={shouldAutoTranslateCustom}
         className={isNewTextPending ? 'text-loading' : undefined}
         emojiSize={emojiSize}
         isProtected={isProtected}

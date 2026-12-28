@@ -1,5 +1,5 @@
 import {
-  memo, useMemo, useRef,
+  memo, useEffect, useMemo, useRef, useState,
 } from '../../lib/teact/teact';
 
 import type {
@@ -13,6 +13,9 @@ import { ApiMessageEntityTypes } from '../../api/types';
 import { getIsGpuCanvasAvailable } from '../../lib/gpuCanvas/gpuCanvas';
 import { extractMessageText } from '../../global/helpers';
 import buildClassName from '../../util/buildClassName';
+import {
+  hasCyrillic, isTranslationCached, queueAutoTranslation, translateWithFallback,
+} from '../../util/customTranslate';
 import { renderTextWithEntities } from './helpers/renderTextWithEntities';
 
 import useDerivedState from '../../hooks/useDerivedState';
@@ -21,11 +24,16 @@ import useLastCallback from '../../hooks/useLastCallback';
 import useSyncEffect from '../../hooks/useSyncEffect';
 import useUniqueId from '../../hooks/useUniqueId';
 
+import Button from '../ui/Button';
+import Spinner from '../ui/Spinner';
 import SharedCanvas from './SharedCanvas';
 import TypingWrapper from './TypingWrapper';
 
+import styles from './MessageText.module.scss';
+
 interface OwnProps {
   messageOrStory: ApiMessage | ApiStory;
+  shouldAutoTranslateCustom?: boolean;
   className?: string;
   threadId?: ThreadId;
   forcedText?: ApiFormattedText;
@@ -49,6 +57,7 @@ const MIN_CUSTOM_EMOJIS_FOR_SHARED_CANVAS = 3;
 
 function MessageText({
   messageOrStory,
+  shouldAutoTranslateCustom,
   className,
   forcedText,
   emojiSize,
@@ -71,7 +80,23 @@ function MessageText({
 
   const lang = useLang();
 
-  const { text, entities } = forcedText || extractMessageText(messageOrStory) || {};
+  const extractedText = extractMessageText(messageOrStory);
+  const { text, entities } = forcedText || extractedText || {};
+  const translationSourceText = extractedText?.text || text;
+  const messageChatId = 'chatId' in messageOrStory ? messageOrStory.chatId : undefined;
+  const [translation, setTranslation] = useState<{
+    sourceText: string;
+    text: string;
+    provider: 'deepl' | 'gemini' | 'cache';
+  }>();
+  const [isTranslatingText, setIsTranslatingText] = useState<string>();
+  const [translationErrorText, setTranslationErrorText] = useState<string>();
+  const [visibleTranslationText, setVisibleTranslationText] = useState<string>();
+  const canTranslateCustom = 'chatId' in messageOrStory && Boolean(translationSourceText) && !isInSelectMode;
+  const isTranslating = isTranslatingText === translationSourceText;
+  const isTranslationVisible = translation?.sourceText === translationSourceText
+    && visibleTranslationText === translationSourceText;
+  const hasTranslationError = translationErrorText === translationSourceText;
 
   const containerId = useUniqueId();
 
@@ -107,6 +132,61 @@ function MessageText({
     });
   });
 
+  const handleTranslateCustom = useLastCallback(async () => {
+    const messageText = translationSourceText || '';
+    if (translation?.sourceText === messageText) {
+      setVisibleTranslationText(messageText);
+      return;
+    }
+
+    setIsTranslatingText(messageText);
+    setTranslationErrorText(undefined);
+
+    try {
+      const result = await translateWithFallback(messageText, 'EN');
+      setTranslation({ sourceText: messageText, ...result });
+      setVisibleTranslationText(messageText);
+    } catch {
+      setTranslationErrorText(messageText);
+    } finally {
+      setIsTranslatingText((currentText) => (currentText === messageText ? undefined : currentText));
+    }
+  });
+
+  useEffect(() => {
+    if (
+      !shouldAutoTranslateCustom || !messageChatId || !translationSourceText
+      || !hasCyrillic(translationSourceText) || isTranslationCached(translationSourceText, 'EN')
+    ) {
+      return undefined;
+    }
+
+    let shouldApplyResult = true;
+    setIsTranslatingText(translationSourceText);
+    setTranslationErrorText(undefined);
+
+    void queueAutoTranslation(messageChatId, translationSourceText, 'EN', () => shouldApplyResult).then((result) => {
+      if (result && shouldApplyResult) {
+        setTranslation({ sourceText: translationSourceText, ...result });
+        setVisibleTranslationText(translationSourceText);
+      }
+    }).catch(() => {
+      if (shouldApplyResult) {
+        setTranslationErrorText(translationSourceText);
+      }
+    }).finally(() => {
+      if (shouldApplyResult) {
+        setIsTranslatingText((currentText) => (
+          currentText === translationSourceText ? undefined : currentText
+        ));
+      }
+    });
+
+    return () => {
+      shouldApplyResult = false;
+    };
+  }, [messageChatId, shouldAutoTranslateCustom, translationSourceText]);
+
   if (!text && !canBeEmpty) {
     return <span className="content-unsupported">{lang('MessageUnsupported')}</span>;
   }
@@ -135,15 +215,60 @@ function MessageText({
     <span className={buildClassName('message-text-content', className)}>{renderText(textToRender)}</span>
   );
 
-  if (withSharedCanvas) {
-    return (
+  const renderedContent = withSharedCanvas
+    ? (
       <SharedCanvas isGpu={isGpuCanvas} contentKey={textCacheBusterRef.current}>
         {content}
       </SharedCanvas>
-    );
-  }
+    ) : content;
 
-  return content;
+  return (
+    <>
+      {renderedContent}
+      {canTranslateCustom && (
+        <div className={styles.root}>
+          {!isTranslationVisible && (
+            <Button
+              className={styles.toggle}
+              color="gray"
+              isText
+              isNestedControl
+              shouldStopPropagation
+              disabled={isTranslating}
+              onClick={handleTranslateCustom}
+            >
+              {lang('CustomTranslationTranslate')}
+            </Button>
+          )}
+          {isTranslating && (
+            <span className={styles.status} role="status">
+              <Spinner className={styles.spinner} color="gray" />
+              {lang('CustomTranslationLoading')}
+            </span>
+          )}
+          {hasTranslationError && <span className={styles.error}>{lang('CustomTranslationFailed')}</span>}
+          {isTranslationVisible && translation && (
+            <div className={styles.translation}>
+              <div className={styles.translationHeader}>
+                <span className={styles.provider}>{translation.provider}</span>
+                <Button
+                  className={styles.toggle}
+                  color="gray"
+                  isText
+                  isNestedControl
+                  shouldStopPropagation
+                  onClick={() => setVisibleTranslationText(undefined)}
+                >
+                  {lang('CustomTranslationHide')}
+                </Button>
+              </div>
+              <div className={styles.translationText} dir="auto">{translation.text}</div>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 
 export function getShouldUseSharedCanvas(entities: PreviewEntity[] | undefined, canUseGpuCanvas: boolean) {
