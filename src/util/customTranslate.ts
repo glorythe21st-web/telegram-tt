@@ -220,21 +220,30 @@ export async function translateWithFallback(
     return pendingTranslation;
   }
 
-  const deepLKey = getApiKey('VITE_DEEPL_API_KEY', 'custom_deepl_api_key');
-  const geminiKey = getApiKey('VITE_GEMINI_API_KEY', 'custom_gemini_api_key');
+  let translation: Promise<TranslationResult>;
+  if (import.meta.env.DEV) {
+    const deepLKey = getApiKey('VITE_DEEPL_API_KEY', 'custom_deepl_api_key');
+    const geminiKey = getApiKey('VITE_GEMINI_API_KEY', 'custom_gemini_api_key');
 
-  if (!deepLKey && !geminiKey) {
-    throw new Error('Translation is not configured. Set a DeepL or Gemini API key.');
+    if (!deepLKey && !geminiKey) {
+      throw new Error('Translation is not configured. Set a DeepL or Gemini API key.');
+    }
+
+    translation = translateAndCache({
+      cacheKey,
+      deepLKey,
+      geminiKey,
+      sourceLang,
+      targetLang,
+      text,
+    });
+  } else {
+    translation = translateViaServer(text, targetLang).then((result) => {
+      cacheTranslation(cacheKey, result.text);
+      return result;
+    });
   }
 
-  const translation = translateAndCache({
-    cacheKey,
-    deepLKey,
-    geminiKey,
-    sourceLang,
-    targetLang,
-    text,
-  });
   pendingTranslations.set(cacheKey, translation);
 
   try {
@@ -242,6 +251,29 @@ export async function translateWithFallback(
   } finally {
     pendingTranslations.delete(cacheKey);
   }
+}
+
+async function translateViaServer(text: string, targetLang: string): Promise<TranslationResult> {
+  const response = await fetch('/api/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, targetLang }),
+  });
+  const data = await response.json() as {
+    translation?: unknown;
+    provider?: unknown;
+    error?: unknown;
+  };
+
+  if (
+    !response.ok
+    || typeof data.translation !== 'string'
+    || (data.provider !== 'deepl' && data.provider !== 'gemini')
+  ) {
+    throw new Error(typeof data.error === 'string' ? data.error : 'Translation request failed.');
+  }
+
+  return { text: data.translation, provider: data.provider };
 }
 
 async function translateAndCache({
